@@ -325,6 +325,30 @@
     return S.micStream;
   }
 
+  // Decode the browser's recording and re-encode it as 16 kHz, 16-bit mono WAV.
+  async function toWav16k(blob) {
+    const ctx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
+    const rate = 16000;
+    const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * rate)), rate);
+    const src = off.createBufferSource();
+    src.buffer = decoded;
+    src.connect(off.destination);
+    src.start();
+    const pcm = (await off.startRendering()).getChannelData(0);
+    const view = new DataView(new ArrayBuffer(44 + pcm.length * 2));
+    const text = (o, str) => { for (let i = 0; i < str.length; i++) view.setUint8(o + i, str.charCodeAt(i)); };
+    text(0, 'RIFF'); view.setUint32(4, 36 + pcm.length * 2, true); text(8, 'WAVE');
+    text(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+    text(36, 'data'); view.setUint32(40, pcm.length * 2, true);
+    for (let i = 0; i < pcm.length; i++) {
+      const v = Math.max(-1, Math.min(1, pcm[i]));
+      view.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7FFF, true);
+    }
+    return new Blob([view], { type: 'audio/wav' });
+  }
+
   // Record until the driver stops talking, then send the clip to Sarvam (Saaras) through our server.
   function listenSarvam(ms) {
     stopListening();
@@ -375,12 +399,15 @@
         if (aborted || id !== S.listenId) return;
         finishListening(id);
         if (!heard || !chunks.length) { handleUtterance([], 'sarvam'); return; }
-        const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+        const recorded = new Blob(chunks, { type: (recorder.mimeType || 'audio/webm').split(';')[0] });
         el.micLabel.textContent = 'Understanding…';
-        fetch(`/api/stt?lang=${encodeURIComponent(S.lang)}`, {
-          method: 'POST', headers: { 'Content-Type': blob.type || 'audio/webm' }, body: blob
-        })
-          .then(r => (r.ok ? r.json() : Promise.reject(r.status)))
+        // Sarvam works best with 16 kHz mono WAV, so convert the recording before sending it.
+        toWav16k(recorded)
+          .catch(err => { log(`MIC  WAV conversion failed (${err.name || err}); sending ${recorded.type}`); return recorded; })
+          .then(blob => fetch(`/api/stt?lang=${encodeURIComponent(S.lang)}`, {
+            method: 'POST', headers: { 'Content-Type': blob.type || 'audio/webm' }, body: blob
+          }))
+          .then(r => (r.ok ? r.json() : r.json().catch(() => ({})).then(j => Promise.reject(`${r.status} ${j.error || ''}`.trim()))))
           .then(d => {
             setMicState();
             if (id !== S.listenId) return;
@@ -841,6 +868,8 @@
   function render() {
     S.question = null;          // a new step starts; ask() sets the new question after this
     const m = S.mode;
+    if (S.lastMode !== m) hideFallback();   // big buttons belong to the step they were shown for
+    S.lastMode = m;
     const online = m !== 'offline';
     el.statusPill.textContent = online ? 'On duty' : 'Off duty';
     el.statusPill.className = 'duty ' + (online ? 'duty-on' : 'duty-off');

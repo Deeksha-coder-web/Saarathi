@@ -89,7 +89,11 @@ async function sarvamTts(text, lang) {
     });
     format = 'audio/wav';
   }
-  if (!r.ok) throw Object.assign(new Error(`Sarvam TTS ${r.status}: ${(await r.text()).slice(0, 200)}`), { status: 502 });
+  if (!r.ok) {
+    const detail = (await r.text()).slice(0, 300);
+    console.error(`[saarathi] Sarvam text-to-speech failed (${r.status}): ${detail}`);
+    throw Object.assign(new Error(`Sarvam TTS ${r.status}: ${detail}`), { status: 502 });
+  }
   const data = await r.json();
   if (!data.audios || !data.audios[0]) throw Object.assign(new Error('Sarvam TTS returned no audio'), { status: 502 });
   const audio = Buffer.from(data.audios[0], 'base64');
@@ -101,7 +105,9 @@ async function sarvamTts(text, lang) {
   return out;
 }
 
-async function sarvamStt(audio, contentType, lang) {
+async function sarvamStt(audio, rawType, lang) {
+  // Send a plain MIME type: "audio/webm;codecs=opus" can be refused where "audio/webm" is accepted.
+  const contentType = String(rawType || 'audio/webm').split(';')[0].trim().toLowerCase() || 'audio/webm';
   const ext = /ogg/.test(contentType) ? 'ogg' : /mp4|m4a|aac/.test(contentType) ? 'm4a'
     : /wav/.test(contentType) ? 'wav' : 'webm';
   // level 2: model + codemix + keyterms, level 1: model + codemix, level 0: API defaults
@@ -121,7 +127,11 @@ async function sarvamStt(audio, contentType, lang) {
     r = await fetch(`${BASE}/speech-to-text`, { method: 'POST', headers: { 'api-subscription-key': KEY }, body: makeForm(level) });
     if (r.status !== 400) break;   // a 400 means an option was refused: try with fewer options
   }
-  if (!r.ok) throw Object.assign(new Error(`Sarvam STT ${r.status}: ${(await r.text()).slice(0, 200)}`), { status: 502 });
+  if (!r.ok) {
+    const detail = (await r.text()).slice(0, 300);
+    console.error(`[saarathi] Sarvam speech-to-text refused the audio (${r.status}, ${contentType}, ${audio.length} bytes): ${detail}`);
+    throw Object.assign(new Error(`Sarvam STT ${r.status}: ${detail}`), { status: 502 });
+  }
   const data = await r.json();
   return { transcript: data.transcript || '', language_code: data.language_code || null };
 }
