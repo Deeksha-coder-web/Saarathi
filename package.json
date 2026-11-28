@@ -1,0 +1,10 @@
+{
+  "name": "saarathi",
+  "version": "1.0.0",
+  "description": "Voice-first ride assistant prototype for auto drivers in Bengaluru",
+  "private": true,
+  "scripts": {
+    "test": "node tests/nlu.test.js",
+    "start": "npx --yes http-server app -p 8080 -c-1"
+  }
+}
