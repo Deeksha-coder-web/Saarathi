@@ -4,6 +4,8 @@
 
 Auto drivers often run two or three ride apps (Namma Yatri, Rapido, Uber) at once. Offers pop up while they are driving and expire within seconds, so drivers look down and tap in traffic. Saarathi reads every offer into the driver's earpiece in Kannada, and the driver answers with one word: "accept" or "beda". Calls, the OTP and the fare are all handled by voice too. The driver never has to look at or touch the screen while moving.
 
+![Saarathi web app: a ride offer, going to pickup, and the OTP step](docs/screens.png)
+
 This repository has two parts:
 
 | Part | What it is | Ride offers |

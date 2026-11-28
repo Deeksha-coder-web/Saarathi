@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Colours of a Bengaluru auto: green body, yellow canopy, tarmac. -->
+    <color name="green">#1E6B3A</color>
+    <color name="green_deep">#134A28</color>
+    <color name="green_soft">#DCEBDD</color>
+    <color name="yellow">#F6C91C</color>
+    <color name="tarmac">#23272E</color>
+    <color name="paper">#FBFBF7</color>
+    <color name="map">#E4E9DF</color>
+    <color name="line">#E3E6DE</color>
+    <color name="muted">#5B6470</color>
+    <color name="red">#C8372C</color>
+</resources>

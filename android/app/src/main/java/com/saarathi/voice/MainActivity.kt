@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.LinearLayout
@@ -19,8 +20,9 @@ import androidx.core.content.ContextCompat
 /** Setup screen: permissions, language, which ride apps to listen to, and the driving-mode switch. */
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var accessStatus: TextView
-    private lateinit var micStatus: TextView
+    private lateinit var accessStep: TextView
+    private lateinit var micStep: TextView
+    private lateinit var dutyPill: TextView
     private lateinit var driveButton: Button
     private lateinit var logView: TextView
 
@@ -28,15 +30,20 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        accessStatus = findViewById(R.id.accessStatus)
-        micStatus = findViewById(R.id.micStatus)
+        accessStep = findViewById(R.id.accessStep)
+        micStep = findViewById(R.id.micStep)
+        dutyPill = findViewById(R.id.dutyPill)
         driveButton = findViewById(R.id.driveButton)
         logView = findViewById(R.id.log)
 
-        findViewById<Button>(R.id.accessButton).setOnClickListener {
-            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        accessStep.setOnClickListener { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        micStep.setOnClickListener { requestPermissionsNeeded() }
+        val logToggle = findViewById<TextView>(R.id.logToggle)
+        logToggle.setOnClickListener {
+            val show = logView.visibility != View.VISIBLE
+            logView.visibility = if (show) View.VISIBLE else View.GONE
+            logToggle.text = if (show) "Hide activity" else "Show activity"
         }
-        findViewById<Button>(R.id.micButton).setOnClickListener { requestPermissionsNeeded() }
 
         val kannada = findViewById<RadioButton>(R.id.langKn)
         val english = findViewById<RadioButton>(R.id.langEn)
@@ -49,7 +56,9 @@ class MainActivity : AppCompatActivity() {
         for ((pkg, name) in OfferParser.RIDE_APPS) {
             val box = CheckBox(this)
             box.text = name
-            box.textSize = 18f
+            box.textSize = 17f
+            box.setTextColor(getColor(R.color.tarmac))
+            box.buttonTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.green))
             box.isChecked = pkg in watched
             box.setOnCheckedChangeListener { _, on ->
                 if (on) watched.add(pkg) else watched.remove(pkg)
@@ -65,7 +74,7 @@ class MainActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             if (!hasMic()) { requestPermissionsNeeded(); return@setOnClickListener }
-            if (!hasAccess()) Toast.makeText(this, "Allow notification access first (step 1)", Toast.LENGTH_LONG).show()
+            if (!hasAccess()) Toast.makeText(this, "Saarathi can’t see ride offers yet: finish step 1", Toast.LENGTH_LONG).show()
             ContextCompat.startForegroundService(this, Intent(this, DrivingService::class.java))
             driveButton.postDelayed({ refresh() }, 300)
         }
@@ -82,11 +91,13 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         EventLog.listener = { runOnUiThread { logView.text = EventLog.text() } }
+        LiveState.listener = { runOnUiThread { showLive() } }
         refresh()
     }
 
     override fun onPause() {
         EventLog.listener = null
+        LiveState.listener = null
         super.onPause()
     }
 
@@ -104,10 +115,39 @@ class MainActivity : AppCompatActivity() {
         refresh()
     }
 
+    private fun step(view: TextView, done: Boolean, todo: String, ok: String) {
+        view.text = if (done) ok else todo
+        view.setBackgroundResource(if (done) R.drawable.bg_step_done else R.drawable.bg_step_todo)
+    }
+
     private fun refresh() {
-        accessStatus.text = if (hasAccess()) "✓ Notification access is on" else "✗ Notification access is off"
-        micStatus.text = if (hasMic()) "✓ Microphone allowed" else "✗ Microphone not allowed"
-        driveButton.text = if (DrivingService.instance != null) "Stop driving mode" else "Start driving mode"
+        step(accessStep, hasAccess(), "1. Let Saarathi see ride offers. Tap, then switch Saarathi on.", "1. Saarathi can see ride offers")
+        step(micStep, hasMic(), "2. Allow the microphone. Tap to allow.", "2. Microphone allowed")
+        val onDuty = DrivingService.instance != null
+        dutyPill.text = if (onDuty) "On duty" else "Off duty"
+        dutyPill.setBackgroundResource(if (onDuty) R.drawable.bg_pill_on else R.drawable.bg_pill_off)
+        dutyPill.setTextColor(getColor(if (onDuty) android.R.color.white else R.color.tarmac))
+        driveButton.text = if (onDuty) "Go off duty" else "Go on duty"
+        driveButton.setBackgroundResource(if (onDuty) R.drawable.bg_stop else R.drawable.bg_go)
         logView.text = EventLog.text()
+        showLive()
+    }
+
+    private fun showLive() {
+        val s = LiveState.now
+        val onDuty = DrivingService.instance != null
+        val hasOffer = s.app.isNotBlank()
+        findViewById<TextView>(R.id.liveApp).text = when {
+            hasOffer -> "${s.app} offer"
+            onDuty -> "Waiting for ride offers"
+            else -> "No offer right now"
+        }
+        findViewById<TextView>(R.id.liveStatus).text = s.status
+        findViewById<View>(R.id.liveOffer).visibility = if (hasOffer) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.liveFare).text = s.fare?.let { "₹$it" } ?: "₹ –"
+        findViewById<TextView>(R.id.liveTrip).text = s.trip
+        findViewById<TextView>(R.id.liveSaid).text =
+            s.said.ifBlank { if (onDuty) "Listening for ride offers." else "Go on duty and Saarathi will read each ride offer aloud." }
+        findViewById<TextView>(R.id.liveHeard).text = if (s.heard.isBlank()) "" else "You said: ${s.heard}"
     }
 }

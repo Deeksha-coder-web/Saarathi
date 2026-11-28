@@ -1,56 +1,63 @@
 <!DOCTYPE html>
-<html lang="kn">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b0f14">
+  <meta name="theme-color" content="#1E6B3A">
   <title>Saarathi – voice ride assistant for auto drivers</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;800&family=Atkinson+Hyperlegible:wght@400;700&family=Noto+Sans+Kannada:wght@400;600;700&display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <main class="phone" id="phone">
-    <!-- Top bar: online status, today's total, app status chips -->
+    <div class="map" id="map"></div>
+
+    <!-- Duty status, today's earnings, settings -->
     <header class="topbar">
-      <div class="topbar-row">
-        <span id="statusPill" class="pill pill-off">OFFLINE</span>
-        <span class="total">Today <strong id="todayTotal">₹0</strong></span>
-        <button id="settingsBtn" class="icon-btn" aria-label="Settings">⚙</button>
-      </div>
-      <div class="topbar-row chips" id="appChips"></div>
-      <div id="homeTag" class="home-tag" hidden></div>
+      <span id="statusPill" class="duty duty-off">Off duty</span>
+      <div class="earnings"><span>Today</span> <strong id="todayTotal">₹0</strong></div>
+      <button id="settingsBtn" class="icon-btn" aria-label="Settings and demo tools">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+      </button>
     </header>
+    <div class="apps" id="appChips" aria-label="Ride apps"></div>
+    <div id="homeTag" class="home-tag" hidden></div>
 
-    <!-- Centre: one card for the current step -->
-    <section class="card" id="card" aria-live="polite">
-      <div class="card-title" id="cardTitle">Saarathi</div>
-      <div class="card-body" id="cardBody"></div>
+    <!-- The current step: offer, pickup, ride… -->
+    <section class="sheet" id="card" aria-live="polite">
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <div class="sheet-title" id="cardTitle"></div>
+      <div class="sheet-body" id="cardBody"></div>
+      <div class="fallback" id="fallback" hidden></div>
     </section>
 
-    <!-- What was heard, and what Saarathi said -->
-    <section class="dialog">
-      <div class="heard"><span class="label">Heard</span> <span id="heardText">—</span></div>
-      <div class="reply">
-        <span class="label">Saarathi</span>
-        <span id="replyPrimary">—</span>
-        <div id="replySecondary" class="reply-secondary"></div>
+    <!-- Voice: the mic (its ring counts down an offer) and live captions -->
+    <footer class="voicebar">
+      <button class="mic" id="micBtn" aria-label="Talk to Saarathi (or press Space)">
+        <svg class="mic-ring" viewBox="0 0 100 100" aria-hidden="true">
+          <circle class="ring-track" cx="50" cy="50" r="46"/>
+          <circle class="ring-bar" id="micRing" cx="50" cy="50" r="46" stroke-dasharray="289" stroke-dashoffset="289"/>
+        </svg>
+        <svg class="mic-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11z"/></svg>
+      </button>
+      <div class="captions">
+        <p class="said" id="replyPrimary">Press the mic or Space, then say “online”.</p>
+        <p class="said-alt" id="replySecondary"></p>
+        <p class="heard"><span class="heard-label">You said</span> <span id="heardText">—</span></p>
+        <p class="mic-status" id="micLabel">Tap or press Space to talk</p>
       </div>
-    </section>
-
-    <!-- Large buttons, shown only when voice keeps failing (driver is asked to stop first) -->
-    <section class="fallback" id="fallback" hidden></section>
-
-    <!-- Big mic button; spacebar does the same (stands in for the earpiece button) -->
-    <button class="mic" id="micBtn" aria-label="Talk to Saarathi">
-      <span class="mic-icon" aria-hidden="true">🎙</span>
-      <span class="mic-label" id="micLabel">Press to talk · Space</span>
-    </button>
+    </footer>
   </main>
 
   <!-- Settings and demo tools -->
   <aside class="drawer" id="drawer" hidden>
     <div class="drawer-head">
-      <h2>Settings &amp; demo</h2>
-      <button id="closeDrawer" class="icon-btn" aria-label="Close">✕</button>
+      <h2>Settings and demo tools</h2>
+      <button id="closeDrawer" class="icon-btn" aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
     </div>
 
     <label class="field">Voice language
@@ -59,6 +66,7 @@
         <option value="en">English (India)</option>
       </select>
     </label>
+
     <label class="field">Voice engine
       <select id="engineSelect" disabled>
         <option value="sarvam">Sarvam AI (natural Kannada, needs key)</option>
@@ -67,22 +75,22 @@
     </label>
     <p class="note" id="voiceNote"></p>
 
-    <label class="field checkbox"><input type="checkbox" id="autoOffers" checked> New offer every 20 seconds while waiting</label>
+    <label class="field checkbox"><input type="checkbox" id="autoOffers" checked> New ride offer every 20 seconds while on duty</label>
 
     <div class="field">
-      <button id="simulateBtn" class="btn">Simulate offer</button>
+      <button id="simulateBtn" class="btn">Send a ride offer now</button>
     </div>
 
     <form class="field" id="typeForm" autocomplete="off">
-      <span>Type what the driver says (for testing without a mic)</span>
+      <span>Type what the driver says (to test without a microphone)</span>
       <div class="type-row">
-        <input id="typeInput" placeholder="e.g. accept, naalku elu eradu ombattu">
+        <input id="typeInput" placeholder="accept, naalku elu eradu ombattu…">
         <button class="btn" type="submit">Send</button>
       </div>
     </form>
 
-    <details class="log" open>
-      <summary>Log</summary>
+    <details class="log">
+      <summary>Activity log</summary>
       <ol id="logList"></ol>
     </details>
   </aside>
@@ -92,6 +100,7 @@
   </div>
 
   <script src="nlu.js"></script>
+  <script src="map.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

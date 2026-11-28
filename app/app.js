@@ -426,8 +426,8 @@
     el.mic.classList.toggle('speaking', state === 'speaking');
     el.mic.classList.toggle('button-only', S.buttonOnly);
     if (state === 'listening' || (!state && S.listening)) el.micLabel.textContent = 'Listening…';
-    else if (state === 'speaking') el.micLabel.textContent = 'Speaking… press to interrupt';
-    else el.micLabel.textContent = S.buttonOnly ? 'Noisy – press and speak close' : 'Press to talk · Space';
+    else if (state === 'speaking') el.micLabel.textContent = 'Speaking. Press to interrupt';
+    else el.micLabel.textContent = S.buttonOnly ? 'Too noisy: press the mic and speak close' : 'Tap or press Space to talk';
   }
 
   function onMicPress() {
@@ -439,7 +439,7 @@
   // ---------- Understanding what was said ----------
   function handleUtterance(alts, source) {
     const clean = (alts || []).filter(a => a && a.trim());
-    el.heardText.textContent = clean.length ? clean.join('  /  ') : '(nothing heard)';
+    el.heardText.textContent = clean.length ? clean[0] : 'nothing heard';
     log(`HEAR [${source}] ${clean.length ? clean.join(' | ') : '(silence)'}  · step: ${S.mode}`);
 
     // After "accept", silence is normal: the ride simply goes ahead.
@@ -778,20 +778,21 @@
     const m = S.mode;
     let html = '';
     const b = (label, utter, cls) => `<button data-utter="${esc(utter)}" class="${cls || ''}">${esc(label)}</button>`;
-    if (m === 'offer') html = b('Accept', 'accept', 'primary') + b('No', 'beda', 'danger');
+    if (m === 'offer') html = b('Accept', 'accept', 'primary') + b('Skip', 'beda', 'danger');
     else if (m === 'otpConfirm' || m === 'fareConfirm') html = b('Yes', 'yes', 'primary') + b('No', 'no', 'danger');
-    else if (m === 'toPickup') html = b('Call', 'call customer') + b('Reached', 'reached', 'primary');
+    else if (m === 'toPickup') html = b('Call customer', 'call customer') + b('Reached', 'reached', 'primary');
     else if (m === 'onRide') html = b('Ride complete', 'ride complete', 'primary') + b('Earnings', 'earnings');
-    else if (m === 'waiting') html = b('Earnings', 'earnings') + b('Go offline', 'offline');
-    else if (m === 'offline') html = b('Go online', 'online', 'primary');
+    else if (m === 'waiting') html = b('Earnings', 'earnings') + b('Go off duty', 'offline');
+    else if (m === 'offline') html = b('Go on duty', 'online', 'primary');
     else if (m === 'askHomeArea') html = Object.keys(NLU.HOME_AREAS).map(a => b(a, a)).join('');
     else if (m === 'atPickup' || m === 'askMinutes' || m === 'askFare') {
-      html = `<input id="fbNumber" inputmode="numeric" placeholder="${m === 'atPickup' ? 'OTP' : m === 'askFare' ? 'Fare ₹' : 'Minutes'}"
-                style="grid-column: span 2; font-size: 28px; padding: 14px; border-radius: 14px; border: 0;">`;
+      const ph = m === 'atPickup' ? '4-digit OTP' : m === 'askFare' ? 'Fare in ₹' : 'Minutes';
+      html = `<input id="fbNumber" inputmode="numeric" aria-label="${ph}" placeholder="${ph}">`;
       html += m === 'askFare'
         ? `<button data-number="cash" class="primary">Cash</button><button data-number="upi">UPI</button>`
-        : `<button data-number="" class="primary" style="grid-column: span 2">OK</button>`;
+        : `<button data-number="" class="primary" style="grid-column: 1 / -1">Done</button>`;
     }
+    if (html) html = '<p>Stop safely, then tap.</p>' + html;
     el.fallback.innerHTML = html;
     el.fallback.hidden = !html;
     log('SCREEN fallback buttons shown');
@@ -812,102 +813,127 @@
   });
 
   // ---------- Rendering ----------
-  function ringSvg() {
-    return `<svg class="ring" viewBox="0 0 100 100" aria-label="time left">
-      <circle class="track" cx="50" cy="50" r="40"></circle>
-      <circle class="bar" id="ringBar" cx="50" cy="50" r="40" stroke-dasharray="251.3" stroke-dashoffset="0"></circle>
-      <text x="50" y="50" id="ringText">15</text></svg>`;
+  const RING = 289;   // circumference of the mic's countdown ring
+
+  // The mic ring and the bar in the sheet both count down the time left to answer an offer.
+  function updateRing() {
+    const ring = document.getElementById('micRing');
+    const bar = document.getElementById('offerTimer');
+    const secs = document.getElementById('offerSecs');
+    if (S.mode !== 'offer') { if (ring) ring.setAttribute('stroke-dashoffset', String(RING)); return; }
+    const left = Math.max(0, S.offerExpiresAt - Date.now());
+    const frac = left / CONFIG.offerMs;
+    if (ring) ring.setAttribute('stroke-dashoffset', String(RING * (1 - frac)));
+    if (bar) bar.style.transform = `scaleX(${frac})`;
+    if (secs) secs.textContent = `${Math.ceil(left / 1000)} s to answer`;
   }
 
-  function updateRing() {
-    const bar = document.getElementById('ringBar');
-    const txt = document.getElementById('ringText');
-    if (!bar || !txt) return;
-    const left = Math.max(0, S.offerExpiresAt - Date.now());
-    bar.setAttribute('stroke-dashoffset', String(251.3 * (1 - left / CONFIG.offerMs)));
-    txt.textContent = String(Math.ceil(left / 1000));
+  const q = s => `<q>${esc(s)}</q>`;
+  const initial = name => esc(String(name || '?').charAt(0).toUpperCase());
+
+  function tripBlock(o) {
+    return `<div class="trip">
+        <div class="stop">${esc(o.from)}</div><div class="stop-gap"></div><div class="stop to">${esc(o.to)}</div>
+        <p class="facts">${o.m} m to pickup, ${o.km} km trip</p>
+      </div>`;
   }
 
   function render() {
     S.question = null;          // a new step starts; ask() sets the new question after this
     const m = S.mode;
     const online = m !== 'offline';
-    el.statusPill.textContent = online ? 'ONLINE' : 'OFFLINE';
-    el.statusPill.className = 'pill ' + (online ? 'pill-on' : 'pill-off');
+    el.statusPill.textContent = online ? 'On duty' : 'Off duty';
+    el.statusPill.className = 'duty ' + (online ? 'duty-on' : 'duty-off');
     el.todayTotal.textContent = '₹' + total();
     el.homeTag.hidden = !S.homeArea;
-    el.homeTag.textContent = S.homeArea ? `🏠 Only rides towards ${S.homeArea} · say “home off” to clear` : '';
+    el.homeTag.textContent = S.homeArea ? `Only rides towards ${S.homeArea}. Say “home off” to see all.` : '';
 
     el.appChips.innerHTML = APPS.map(app => {
-      let cls = 'chip', label = 'Offline';
+      // Visible words stay short so three chips fit; the hidden word keeps the state for screen readers.
+      let cls = 'chip', shown = '', hidden = 'off';
       if (online) {
         if (S.ride && RIDE_MODES.includes(m)) {
-          if (S.ride.app === app) { cls += ' busy'; label = 'On ride'; } else { cls += ' paused'; label = 'Paused'; }
-        } else { cls += ' active'; label = 'Active'; }
+          if (S.ride.app === app) { cls += ' busy'; shown = ' on ride'; hidden = ''; } else { cls += ' paused'; hidden = 'Paused'; }
+        } else { cls += ' active'; hidden = 'active'; }
       }
-      return `<span class="${cls}">${esc(app)} · ${label}</span>`;
+      return `<span class="${cls}"><i></i>${esc(app)}${shown}${hidden ? ` <span class="sr">${hidden}</span>` : ''}</span>`;
     }).join('');
 
     const o = S.offer, r = S.ride;
     let title = '', body = '';
     switch (m) {
       case 'offline':
-        title = 'Offline';
-        body = `<div class="big">Say “online”</div><div class="sub">Press the mic or Space, then speak.</div>`;
+        title = '<b>You’re off duty</b>';
+        body = `<p class="hint">Ride offers from Namma Yatri, Rapido and Uber will be read out to you. Answer with one word, no tapping.</p>
+          <button class="offduty-btn" data-utter="online">Go on duty</button>
+          <p class="hint">Or press the mic and say ${q('online')}.</p>`;
         break;
       case 'waiting':
       case 'askHomeArea':
-        title = 'Waiting for rides';
-        body = `<div class="big ok">ONLINE</div>
-          <div class="sub">Say: “earnings”, “going home to Banashankari”, “offline”.</div>
-          ${S.queue.length ? `<div class="sub">${S.queue.length} offer(s) queued</div>` : ''}`;
+        title = '<b>Looking for rides</b>' + (S.queue.length ? `<span>${S.queue.length} waiting</span>` : '');
+        body = m === 'askHomeArea'
+          ? `<p class="headline">Which area?</p><p class="hint">Say ${q('Banashankari')}, ${q('HSR Layout')} or ${q('Indiranagar')}.</p>`
+          : `<p class="hint">You’ll hear the next offer. You can also say ${q('earnings')}, ${q('going home to Banashankari')} or ${q('offline')}.</p>`;
         break;
       case 'offer':
-        title = o.app;
-        body = `<div class="offer-row"><div class="big">₹${o.fare}</div>${ringSvg()}</div>
-          <div class="route">${esc(o.from)} → ${esc(o.to)}</div>
-          <div class="sub">Pickup ${o.m} m · ${o.km} km</div>
-          <div class="sub">Say “accept” or “beda”</div>`;
+        title = `<b>${esc(o.app)}</b><span id="offerSecs"></span>`;
+        body = `<div class="offer-row">
+            <div class="meter"><small>Fare</small><strong>₹${o.fare}</strong></div>
+            ${tripBlock(o)}
+          </div>
+          <div class="timer"><span id="offerTimer"></span></div>
+          <p class="hint">Say ${q('accept')} or ${q('beda')}. <span class="kn-line">ಅಕ್ಸೆಪ್ಟಾ, ಬೇಡ್ವಾ?</span></p>`;
         break;
       case 'undo':
-        title = r.app;
-        body = `<div class="big ok">Accepted</div>
-          <div class="route">${esc(r.from)} → ${esc(r.to)} · ₹${r.fare}</div>
-          <div class="sub warn">Say “cancel” in the next 3 seconds to undo</div>`;
+        title = `<b>${esc(r.app)}</b>`;
+        body = `<div class="banner-ok"><p class="headline">Ride accepted</p><p>Say “cancel” in the next 3 seconds if that was a mistake.</p></div>
+          <div class="offer-row"><div class="meter"><small>Fare</small><strong>₹${r.fare}</strong></div>${tripBlock(r)}</div>`;
         break;
       case 'toPickup':
       case 'askMinutes':
-        title = `Going to pickup · ${r.app}`;
-        body = `<div class="big">${esc(r.name)}</div>
-          <div class="route">${esc(r.from)} · ${r.m} m</div>
-          ${S.callStatus ? `<div class="sub ok">${esc(S.callStatus)}</div>` : ''}
-          <div class="sub">Say: “call customer”, “tell customer 2 minutes”, “reached”.</div>`;
+        title = `<b>Going to pickup</b><span>${esc(r.app)}</span>`;
+        body = `<div class="person"><div class="avatar">${initial(r.name)}</div>
+            <div><p class="headline">${esc(r.name)}</p><p class="facts">Waiting at ${esc(r.from)}, ${r.m} m away</p></div></div>
+          ${S.callStatus ? `<p class="status-line">${esc(S.callStatus)}</p>` : ''}
+          <p class="hint">${m === 'askMinutes' ? 'Say how many minutes.' : `Say ${q('call customer')}, ${q('tell customer 2 minutes')} or ${q('reached')}.`}</p>`;
         break;
       case 'atPickup':
-      case 'otpConfirm':
-        title = `At pickup · ${r.name}`;
-        body = `<div class="big">${m === 'otpConfirm' ? S.pendingOtp.split('').join(' ') + ' ?' : 'Say the OTP'}</div>
-          <div class="sub">The customer reads out the 4-digit OTP. Say it in any language.</div>`;
+      case 'otpConfirm': {
+        const d = (m === 'otpConfirm' ? S.pendingOtp : '').padEnd(4, ' ').split('').slice(0, 4);
+        title = `<b>At pickup</b><span>${esc(r.name)}</span>`;
+        body = `<div class="otp">${d.map(c => `<span class="${c.trim() ? 'filled' : ''}">${esc(c.trim())}</span>`).join('')}</div>
+          <p class="hint">${m === 'otpConfirm' ? `Is that right? Say ${q('howdu')} or ${q('illa')}.` : 'Ask the customer for the OTP and say it in any language.'}</p>`;
         break;
+      }
       case 'onRide':
       case 'askFare':
       case 'fareConfirm': {
         const f = S.pendingFare;
-        title = `On ride · ${r.app}`;
-        body = `<div class="route">→ ${esc(r.to)}</div>
-          <div class="big">₹${f && f.amount != null ? f.amount : r.fare}</div>
-          ${f ? `<div class="sub">${f.method || 'Cash or UPI?'}${m === 'fareConfirm' ? ' · confirm?' : ''}</div>` : ''}
-          <div class="sub">Say: “ride complete, cash 80”.</div>`;
+        const amount = f && f.amount != null ? f.amount : r.fare;
+        title = `<b>On ride</b><span>${esc(r.app)}</span>`;
+        body = `<div class="stop to">${esc(r.to)}</div>
+          <div class="pay"><strong>₹${amount}</strong>${f && f.method ? `<em>${esc(f.method)}</em>` : ''}</div>
+          <p class="hint">${m === 'fareConfirm' ? `Correct? Say ${q('haan')} or ${q('illa')}.`
+            : m === 'askFare' ? `How much, and cash or UPI? For example ${q('cash 80')}.`
+            : `At the drop, say ${q('ride complete, cash 80')}.`}</p>`;
         break;
       }
     }
-    el.cardTitle.textContent = title;
+    el.cardTitle.innerHTML = title;
     el.cardBody.innerHTML = body;
-    if (m === 'offer') updateRing();
+    updateRing();
+    if (window.SaarathiMap) SaarathiMap.show({ mode: m, offer: o, ride: r });
   }
 
   // ---------- Events ----------
   el.mic.addEventListener('click', onMicPress);
+  $('cardBody').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-utter]');
+    if (!btn) return;
+    stopSpeaking();
+    stopListening();
+    handleUtterance([btn.dataset.utter], 'button');
+  });
   document.addEventListener('keydown', e => {
     if (e.code !== 'Space' || e.repeat) return;
     const tag = (e.target.tagName || '').toLowerCase();
@@ -949,6 +975,7 @@
     loadVoices();
     window.speechSynthesis.onvoiceschanged = loadVoices;
   }
+  if (window.SaarathiMap) SaarathiMap.init(document.getElementById('map'));
   render();
   fetch('/api/config').then(r => (r.ok ? r.json() : null)).then(c => {
     if (c && c.sarvam) {

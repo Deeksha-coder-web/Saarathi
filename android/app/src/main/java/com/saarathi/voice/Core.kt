@@ -44,3 +44,26 @@ object EventLog {
     @Synchronized
     fun text(): String = lines.joinToString("\n")
 }
+
+/** What driving mode is doing right now, shown live on the main screen. */
+object LiveState {
+    data class Snapshot(
+        val app: String = "",
+        val fare: Int? = null,
+        val trip: String = "",
+        val status: String = "",
+        val said: String = "",
+        val heard: String = ""
+    )
+
+    @Volatile var now = Snapshot()
+        private set
+    var listener: (() -> Unit)? = null
+
+    fun update(change: (Snapshot) -> Snapshot) {
+        now = change(now)
+        listener?.invoke()
+    }
+
+    fun clear() = update { Snapshot(said = it.said, heard = it.heard) }
+}

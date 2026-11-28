@@ -104,6 +104,7 @@ class DrivingService : Service() {
 
     override fun onDestroy() {
         instance = null
+        LiveState.update { LiveState.Snapshot() }
         main.removeCallbacksAndMessages(null)
         recognizer?.destroy()
         tts?.shutdown()
@@ -132,6 +133,10 @@ class DrivingService : Service() {
     private fun present(offer: Offer) {
         current = offer
         fails = 0
+        val f = OfferParser.facts("${offer.title} ${offer.text}")
+        LiveState.update {
+            it.copy(app = offer.appName, fare = f.fare, trip = offer.text.ifBlank { offer.title }, status = "New offer", heard = "")
+        }
         val token = ++offerToken
         main.postDelayed({ if (token == offerToken && current != null) expire() }, OFFER_MS)
         ask()
@@ -151,6 +156,7 @@ class DrivingService : Service() {
 
     private fun finishOffer() {
         current = null
+        LiveState.clear()
         offerToken++
         stopListening()
         queue.removeFirstOrNull()?.let { next -> main.postDelayed({ if (current == null) present(next) }, 1200) }
@@ -159,6 +165,7 @@ class DrivingService : Service() {
     private fun handle(alternatives: List<String>) {
         val o = current ?: return
         EventLog.add("Heard: ${if (alternatives.isEmpty()) "(nothing)" else alternatives.joinToString(" / ")}")
+        LiveState.update { it.copy(heard = alternatives.firstOrNull() ?: "nothing heard", status = "") }
         val r = Commands.match(alternatives, listOf(Commands.Intent.ACCEPT, Commands.Intent.REJECT, Commands.Intent.REPEAT))
         when {
             r.conflict -> say(Phrases.CONFLICT) { listen() }
@@ -221,7 +228,9 @@ class DrivingService : Service() {
         afterSpeech[id] = then
         requestFocus()
         val params = Bundle().apply { putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC) }
-        engine.speak(if (speakKannada) phrase.first else phrase.second, TextToSpeech.QUEUE_FLUSH, params, id)
+        val line = if (speakKannada) phrase.first else phrase.second
+        LiveState.update { it.copy(said = line, status = if (current != null) "Speaking" else it.status) }
+        engine.speak(line, TextToSpeech.QUEUE_FLUSH, params, id)
     }
 
     private fun onSpoken(id: String?) {
@@ -287,6 +296,7 @@ class DrivingService : Service() {
             override fun onPartialResults(partialResults: Bundle?) {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
+        LiveState.update { it.copy(status = "Listening") }
         rec.startListening(intent)
         main.postDelayed({ if (recognizer === rec && listening) rec.stopListening() }, LISTEN_MS)
     }

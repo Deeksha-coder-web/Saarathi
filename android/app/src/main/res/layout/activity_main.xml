@@ -2,135 +2,266 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0B0F14">
+    android:background="@color/map"
+    android:fillViewport="true">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="20dp">
+        android:padding="16dp">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Saarathi"
-            android:textColor="#F3F5F7"
-            android:textSize="34sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="20dp"
-            android:text="Hear ride offers in Kannada and answer “accept” or “beda”, without touching the phone."
-            android:textColor="#9AA6B2"
-            android:textSize="16sp" />
-
-        <Button
-            android:id="@+id/accessButton"
+        <!-- Header: name and duty status -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="1. Allow notification access" />
-
-        <TextView
-            android:id="@+id/accessStatus"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp"
-            android:textColor="#F3F5F7"
-            android:textSize="16sp" />
-
-        <Button
-            android:id="@+id/micButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="2. Allow microphone" />
-
-        <TextView
-            android:id="@+id/micStatus"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="16dp"
-            android:textColor="#F3F5F7"
-            android:textSize="16sp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Voice language"
-            android:textColor="#9AA6B2"
-            android:textSize="14sp" />
-
-        <RadioGroup
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <RadioButton
-                android:id="@+id/langKn"
-                android:layout_width="wrap_content"
+            <TextView
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:text="ಕನ್ನಡ Kannada"
-                android:textColor="#F3F5F7"
-                android:textSize="18sp" />
+                android:layout_weight="1"
+                android:fontFamily="sans-serif-black"
+                android:text="Saarathi"
+                android:textColor="@color/tarmac"
+                android:textSize="30sp" />
 
-            <RadioButton
-                android:id="@+id/langEn"
+            <TextView
+                android:id="@+id/dutyPill"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:text="English"
-                android:textColor="#F3F5F7"
-                android:textSize="18sp" />
-        </RadioGroup>
+                android:background="@drawable/bg_pill_off"
+                android:fontFamily="sans-serif-medium"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="8dp"
+                android:text="Off duty"
+                android:textColor="@color/tarmac"
+                android:textSize="16sp" />
+        </LinearLayout>
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Read offers from"
-            android:textColor="#9AA6B2"
-            android:textSize="14sp" />
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="16dp"
+            android:text="Ride offers read out in Kannada. Answer “accept” or “beda”."
+            android:textColor="@color/muted"
+            android:textSize="16sp" />
 
+        <!-- Live panel: what driving mode is doing right now -->
         <LinearLayout
-            android:id="@+id/apps"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="16dp"
-            android:orientation="vertical" />
+            android:background="@drawable/bg_live"
+            android:orientation="vertical"
+            android:padding="18dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/liveApp"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="No offer right now"
+                    android:textColor="@android:color/white"
+                    android:textSize="18sp" />
+
+                <TextView
+                    android:id="@+id/liveStatus"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:textColor="@color/yellow"
+                    android:textSize="15sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/liveOffer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/liveFare"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_meter"
+                    android:fontFamily="sans-serif-black"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="6dp"
+                    android:textColor="@color/yellow"
+                    android:textSize="40sp" />
+
+                <TextView
+                    android:id="@+id/liveTrip"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="14dp"
+                    android:layout_weight="1"
+                    android:textColor="#D6DADF"
+                    android:textSize="16sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/liveSaid"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Go on duty and Saarathi will read each ride offer aloud."
+                android:textColor="@android:color/white"
+                android:textSize="18sp" />
+
+            <TextView
+                android:id="@+id/liveHeard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="#AEB4BC"
+                android:textSize="15sp" />
+        </LinearLayout>
 
         <Button
             android:id="@+id/driveButton"
             android:layout_width="match_parent"
-            android:layout_height="96dp"
-            android:backgroundTint="#2FD27A"
-            android:text="Start driving mode"
-            android:textColor="#04210F"
-            android:textSize="22sp"
-            android:textStyle="bold" />
+            android:layout_height="84dp"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/bg_go"
+            android:fontFamily="sans-serif-black"
+            android:text="Go on duty"
+            android:textAllCaps="false"
+            android:textColor="@android:color/white"
+            android:textSize="22sp" />
 
         <Button
             android:id="@+id/testButton"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="Send a test ride offer" />
+            android:layout_height="56dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_outline"
+            android:fontFamily="sans-serif-medium"
+            android:text="Send a test ride offer"
+            android:textAllCaps="false"
+            android:textColor="@color/tarmac"
+            android:textSize="17sp" />
 
+        <!-- Setup -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:fontFamily="sans-serif-medium"
+                android:text="Set up once"
+                android:textColor="@color/tarmac"
+                android:textSize="19sp" />
+
+            <TextView
+                android:id="@+id/accessStep"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_step_todo"
+                android:padding="14dp"
+                android:text="1. Let Saarathi see ride offers"
+                android:textColor="@color/tarmac"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/micStep"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_step_todo"
+                android:padding="14dp"
+                android:text="2. Allow the microphone"
+                android:textColor="@color/tarmac"
+                android:textSize="16sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="Voice language"
+                android:textColor="@color/muted"
+                android:textSize="14sp" />
+
+            <RadioGroup
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <RadioButton
+                    android:id="@+id/langKn"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:buttonTint="@color/green"
+                    android:text="ಕನ್ನಡ Kannada"
+                    android:textColor="@color/tarmac"
+                    android:textSize="17sp" />
+
+                <RadioButton
+                    android:id="@+id/langEn"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="16dp"
+                    android:buttonTint="@color/green"
+                    android:text="English"
+                    android:textColor="@color/tarmac"
+                    android:textSize="17sp" />
+            </RadioGroup>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Read offers from"
+                android:textColor="@color/muted"
+                android:textSize="14sp" />
+
+            <LinearLayout
+                android:id="@+id/apps"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </LinearLayout>
+
+        <!-- Activity log -->
         <TextView
+            android:id="@+id/logToggle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:text="Activity"
-            android:textColor="#9AA6B2"
-            android:textSize="14sp" />
+            android:layout_marginTop="16dp"
+            android:fontFamily="sans-serif-medium"
+            android:padding="6dp"
+            android:text="Show activity"
+            android:textColor="@color/green"
+            android:textSize="15sp" />
 
         <TextView
             android:id="@+id/log"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:fontFamily="monospace"
-            android:textColor="#C9D2DC"
+            android:background="@drawable/bg_card"
+            android:padding="12dp"
+            android:textColor="@color/muted"
             android:textIsSelectable="true"
-            android:textSize="12sp" />
+            android:textSize="12sp"
+            android:visibility="gone" />
     </LinearLayout>
 </ScrollView>
