@@ -4,7 +4,10 @@
   "description": "Voice-first ride assistant prototype for auto drivers in Bengaluru",
   "private": true,
   "scripts": {
-    "test": "node tests/nlu.test.js",
-    "start": "npx --yes http-server app -p 8080 -c-1"
+    "start": "node server/server.js",
+    "test": "node tests/nlu.test.js && node tests/server.test.js"
+  },
+  "engines": {
+    "node": ">=18"
   }
 }

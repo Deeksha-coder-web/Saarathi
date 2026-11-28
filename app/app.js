@@ -156,13 +156,54 @@
   const enVoice = () => voices.find(v => /^en[-_]IN/i.test(v.lang)) || voices.find(v => /^en/i.test(v.lang));
 
   function updateVoiceNote() {
+    if (useSarvam()) { el.voiceNote.textContent = ENGINE.info; return; }
     el.voiceNote.textContent = (S.lang === 'kn' && voices.length && !knVoice())
-      ? 'No Kannada voice on this device, so replies are spoken in Indian English. The Kannada text is still shown.'
-      : '';
+      ? 'Browser voices: no Kannada voice on this device, so replies are spoken in Indian English. Add SARVAM_API_KEY to .env for a natural Kannada voice.'
+      : (ENGINE.sarvam ? 'Using the browser’s built-in voices.' : 'Browser voices. Add SARVAM_API_KEY to .env for natural Kannada speech.');
   }
+
+  // ---------- Voice engine: Sarvam AI through our server, or the browser's own speech ----------
+  const ENGINE = { sarvam: false, useBrowser: false, info: '' };
+  const useSarvam = () => ENGINE.sarvam && !ENGINE.useBrowser;
 
   function speak(textKn, textEn) {
     const id = ++S.speakId;
+    if (useSarvam()) return speakSarvam(textKn, textEn, id);
+    return speakBrowser(textKn, textEn, id);
+  }
+
+  function speakSarvam(textKn, textEn, id) {
+    return new Promise(resolve => {
+      const text = S.lang === 'kn' ? textKn : textEn;
+      let done = false;
+      const finish = () => { if (done) return; done = true; if (id === S.speakId) setMicState(); resolve(id); };
+      const fallback = err => {
+        if (done) return;
+        log(`VOICE Sarvam speech failed (${err}); using the browser voice`);
+        speakBrowser(textKn, textEn, id).then(() => finish());
+      };
+      setMicState('speaking');
+      fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, lang: S.lang }) })
+        .then(r => (r.ok ? r.blob() : Promise.reject(r.status)))
+        .then(blob => {
+          if (id !== S.speakId) { finish(); return; }
+          const url = URL.createObjectURL(blob);
+          const audio = new Audio(url);
+          S.audio = audio;
+          audio.onended = () => { URL.revokeObjectURL(url); finish(); };
+          audio.onerror = () => fallback('playback');
+          audio.onloadedmetadata = () => {
+            if (isFinite(audio.duration)) setTimeout(finish, audio.duration * 1000 + 1500);
+          };
+          audio.play().catch(e => fallback(e.name || 'play'));
+        })
+        .catch(fallback);
+      setTimeout(finish, 30000);   // never wait forever
+    });
+  }
+
+  function speakBrowser(textKn, textEn, id) {
     return new Promise(resolve => {
       if (!('speechSynthesis' in window)) { resolve(id); return; }
       const synth = window.speechSynthesis;
@@ -186,6 +227,7 @@
 
   function stopSpeaking() {
     S.speakId++;
+    if (S.audio) { try { S.audio.pause(); } catch (e) { /* ignore */ } S.audio = null; }
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     setMicState();
   }
@@ -199,6 +241,7 @@
     el.replySecondary.textContent = S.lang === 'kn' ? en : '';
     log(`SAY  ${en}`);
     stopListening();
+    if (S.audio) { try { S.audio.pause(); } catch (e) { /* ignore */ } S.audio = null; }
     const id = await speak(kn, en);
     if (id !== S.speakId) return false;            // something newer was said meanwhile
     if (opts.listen && !S.buttonOnly) listen(opts.listenMs || CONFIG.listenMs);
@@ -230,6 +273,7 @@
   }
 
   function listen(ms) {
+    if (useSarvam()) { listenSarvam(ms); return; }
     if (!Recognition) { el.micLabel.textContent = 'No speech recognition here – type in Settings'; return; }
     stopListening();
     const id = ++S.listenId;
@@ -271,6 +315,92 @@
     beep();
     try { rec.start(); } catch (e) { log('MIC  could not start: ' + e.message); finishListening(id); return; }
     S.timers.listen = setTimeout(() => { if (id === S.listenId) { try { rec.stop(); } catch (e) { /* ignore */ } } }, ms);
+  }
+
+  async function getMicStream() {
+    if (S.micStream && S.micStream.active) return S.micStream;
+    S.micStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
+    });
+    return S.micStream;
+  }
+
+  // Record until the driver stops talking, then send the clip to Sarvam (Saaras) through our server.
+  function listenSarvam(ms) {
+    stopListening();
+    const id = ++S.listenId;
+    S.listening = true;
+    setMicState('listening');
+    beep();
+    let aborted = false;
+    S.rec = { abort() { aborted = true; } };
+
+    getMicStream().then(stream => {
+      if (aborted || id !== S.listenId) return;
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const source = audioCtx.createMediaStreamSource(stream);
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 1024;
+      source.connect(analyser);
+      const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4']
+        .find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+      const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      const chunks = [];
+      recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+
+      // Simple voice-activity detection: track the background level from quiet moments,
+      // stop 0.9 s after speech ends, or after `ms` if nobody speaks.
+      const buf = new Float32Array(analyser.fftSize);
+      const t0 = performance.now();
+      let floor = 0.006, heard = false, lastLoud = 0;
+      const stop = () => { clearInterval(tick); if (recorder.state !== 'inactive') recorder.stop(); };
+      const tick = setInterval(() => {
+        if (aborted || id !== S.listenId) { stop(); return; }
+        analyser.getFloatTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+        const rms = Math.sqrt(sum / buf.length);
+        const t = performance.now() - t0;
+        const threshold = Math.max(0.018, floor * 3);
+        if (rms > threshold) { if (t > 150) { heard = true; lastLoud = t; } }
+        else floor = floor * 0.95 + rms * 0.05;   // learn the noise level only while it's quiet
+        if (heard && t - lastLoud > 900) stop();
+        else if (!heard && t > ms) stop();
+        else if (t > ms + 2000) stop();   // never record for long, even in constant noise
+      }, 50);
+
+      recorder.onstop = () => {
+        source.disconnect();
+        if (aborted || id !== S.listenId) return;
+        finishListening(id);
+        if (!heard || !chunks.length) { handleUtterance([], 'sarvam'); return; }
+        const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+        el.micLabel.textContent = 'Understanding…';
+        fetch(`/api/stt?lang=${encodeURIComponent(S.lang)}`, {
+          method: 'POST', headers: { 'Content-Type': blob.type || 'audio/webm' }, body: blob
+        })
+          .then(r => (r.ok ? r.json() : Promise.reject(r.status)))
+          .then(d => {
+            setMicState();
+            if (id !== S.listenId) return;
+            handleUtterance(d.transcript ? [d.transcript] : [], 'sarvam');
+          })
+          .catch(err => {
+            setMicState();
+            log(`MIC  Sarvam speech-to-text failed (${err})`);
+            if (id === S.listenId) handleUtterance([], 'sarvam');
+          });
+      };
+      S.rec = { abort() { aborted = true; stop(); } };
+      recorder.start(100);
+      S.timers.listen = setTimeout(stop, ms + 2500);
+    }).catch(err => {
+      log(`MIC  ${err.name || err}`);
+      el.unsupported.textContent = 'Microphone is blocked. Allow microphone access for this page, or use the typing box in Settings.';
+      el.unsupported.hidden = false;
+      finishListening(id);
+    });
   }
 
   function finishListening(id) {
@@ -789,6 +919,11 @@
   $('settingsBtn').addEventListener('click', () => { el.drawer.hidden = false; });
   $('closeDrawer').addEventListener('click', () => { el.drawer.hidden = true; });
   el.langSelect.addEventListener('change', () => { S.lang = el.langSelect.value; updateVoiceNote(); log(`LANG ${S.lang}`); });
+  $('engineSelect').addEventListener('change', e => {
+    ENGINE.useBrowser = e.target.value === 'browser';
+    log(`VOICE engine: ${useSarvam() ? 'Sarvam' : 'browser'}`);
+    updateVoiceNote();
+  });
   $('simulateBtn').addEventListener('click', () => { newOffer(); });
   el.typeForm.addEventListener('submit', e => {
     e.preventDefault();
@@ -815,6 +950,19 @@
     window.speechSynthesis.onvoiceschanged = loadVoices;
   }
   render();
+  fetch('/api/config').then(r => (r.ok ? r.json() : null)).then(c => {
+    if (c && c.sarvam) {
+      ENGINE.sarvam = true;
+      ENGINE.info = `Sarvam AI voices: ${c.sttModel} speech-to-text, ${c.ttsModel} voice “${c.speaker}”.`;
+      $('engineSelect').disabled = false;
+      $('engineSelect').value = 'sarvam';
+      el.unsupported.hidden = true;   // Sarvam does not need the browser's recogniser
+      log(`VOICE ${ENGINE.info}`);
+    } else {
+      log('VOICE browser built-in speech (no Sarvam key on the server)');
+    }
+    updateVoiceNote();
+  }).catch(() => { log('VOICE browser built-in speech (no server)'); updateVoiceNote(); });
   log('Saarathi ready. Press the mic (or Space) and say “online”.');
 
   // Exposed for automated tests in the browser console.

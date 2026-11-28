@@ -10,11 +10,11 @@
   // Words and phrases for each command. Matching ignores case and punctuation.
   const VOCAB = {
     accept: ['accept', 'except', 'aksept', 'acceptu', 'accepted', 'ok', 'okay', 'haan', 'han',
-      'sari', 'ಸರಿ', 'ಅಕ್ಸೆಪ್ಟ್', 'ಅಕ್ಸೆಪ್ಟ', 'ಓಕೆ', 'हाँ', 'हां', 'ठीक है', 'theek hai', 'एक्सेप्ट'],
-    reject: ['beda', 'bedaa', 'bheda', 'veda', 'bayda', 'beku illa', 'ಬೇಡ', 'ಬೇಡಾ', 'no', 'ನೋ', 'nahi', 'nahin', 'नहीं', 'skip', 'ಸ್ಕಿಪ್', 'reject'],
+      'sari', 'ಸರಿ', 'ಅಕ್ಸೆಪ್ಟ್', 'ಅಕ್ಸೆಪ್ಟ', 'ಓಕೆ', 'ಹಾಂ', 'ಹೂಂ', 'hoon', 'हाँ', 'हां', 'ठीक है', 'theek hai', 'एक्सेप्ट'],
+    reject: ['beda', 'bedaa', 'bheda', 'veda', 'bayda', 'beku illa', 'ಬೇಡ', 'ಬೇಡಾ', 'no', 'ನೋ', 'ನಹೀ', 'ನಹಿ', 'nahi', 'nahin', 'नहीं', 'skip', 'ಸ್ಕಿಪ್', 'reject'],
     repeat: ['repeat', 'ರಿಪೀಟ್', 'again', 'matte', 'ಮತ್ತೆ', 'phir se', 'फिर से'],
     cancel: ['cancel', 'cancal', 'undo', 'ಕ್ಯಾನ್ಸಲ್', 'illa', 'ಇಲ್ಲ'],
-    yes: ['haan', 'han', 'howdu', 'houdu', 'ಹೌದು', 'sari', 'ಸರಿ', 'yes', 'ಯೆಸ್', 'correct', 'ಕರೆಕ್ಟ್', 'ok', 'okay',
+    yes: ['haan', 'han', 'howdu', 'houdu', 'ಹೌದು', 'sari', 'ಸರಿ', 'ಹಾಂ', 'ಹೂಂ', 'hoon', 'yes', 'ಯೆಸ್', 'correct', 'ಕರೆಕ್ಟ್', 'ok', 'okay',
       'हाँ', 'हां', 'ಓಕೆ'],
     no: ['no', 'illa', 'ಇಲ್ಲ', 'nahi', 'nahin', 'नहीं', 'wrong', 'tappu', 'ತಪ್ಪು', 'beda', 'ಬೇಡ'],
     reached: ['reached', 'reach', 'ರೀಚ್ಡ್', 'ರೀಚ್', 'bandhe', 'bande', 'ಬಂದೆ', 'ಬಂದ್ಬಿಟ್ಟೆ', 'pahunch gaya', 'pahunch', 'पहुँच', 'पहुंच'],

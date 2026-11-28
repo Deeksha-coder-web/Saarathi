@@ -4,7 +4,12 @@
 
 Auto drivers often run two or three ride apps (Namma Yatri, Rapido, Uber) at once. Offers pop up while they are driving and expire within seconds, so drivers look down and tap in traffic. Saarathi reads every offer into the driver's earpiece in Kannada, and the driver answers with one word: "accept" or "beda". Calls, the OTP and the fare are all handled by voice too. The driver never has to look at or touch the screen while moving.
 
-This repository is a working **prototype**. Ride offers, customer calls and messages are simulated.
+This repository has two parts:
+
+| Part | What it is | Ride offers |
+|---|---|---|
+| **Web prototype** (`app/`, `server/`) | The full voice flow in Chrome, started with one Docker command. Natural Kannada speech through Sarvam AI. | Simulated |
+| **Android app** (`android/`) | Runs on the driver's phone. Reads **real** ride-offer notifications from Namma Yatri, Rapido and Uber aloud and listens for "accept" or "beda". | Real |
 
 ---
 
@@ -16,6 +21,17 @@ docker compose up --build
 
 Then open **http://localhost:8080** in **Google Chrome** and allow the microphone.
 
+### Natural Kannada voices (recommended)
+
+Saarathi uses [Sarvam AI](https://www.sarvam.ai) for speech when a key is present: **Saaras** speech-to-text (built for Indian accents and mixed Kannada-English) and a **Bulbul** Kannada voice. The key stays on the server and is never sent to the browser.
+
+```bash
+cp .env.example .env     # then paste your key from https://dashboard.sarvam.ai
+docker compose up --build
+```
+
+Without a key, Saarathi still works with the browser's built-in voices. Settings (⚙) shows which voice engine is in use and lets you switch.
+
 Stop it with `Ctrl + C` (or `docker compose down`).
 
 Without Docker Compose:
@@ -24,13 +40,13 @@ Without Docker Compose:
 docker build -t saarathi . && docker run --rm -p 8080:80 saarathi
 ```
 
-Without Docker (needs Node.js):
+Without Docker (needs Node.js 18+, no packages to install):
 
 ```bash
-npm start        # serves the app on http://localhost:8080
+npm start        # serves the app on http://localhost:8080 (reads SARVAM_API_KEY from the environment)
 ```
 
-> Chrome is needed because Saarathi uses the browser's built-in speech recognition (Web Speech API). The microphone only works on `localhost` or `https`.
+> Use Chrome. The microphone only works on `localhost` or `https`.
 
 ## Try it
 
@@ -70,19 +86,41 @@ No microphone? Open **Settings (⚙)** and use the typing box. It goes through e
 | Two offers at once | Queued and read one at a time. |
 | Offer during a ride | Not read out; auto-skipped and logged. |
 
-If the device has no Kannada text-to-speech voice, replies are spoken in Indian English and the Kannada text is still shown.
+With Sarvam, every answer is recorded until the driver stops talking (simple voice-activity detection, at most 8 seconds) and transcribed in code-mix mode, with ride words such as "accept", "beda" and area names given as key terms. Without Sarvam, if the device has no Kannada voice, replies are spoken in Indian English and the Kannada text is still shown.
+
+## Android app: real ride offers
+
+The Android app is the version a driver would actually use. With the driver's permission it reads the notifications that ride apps post for new ride requests:
+
+1. **Notification access** lets Saarathi see offers from Namma Yatri Driver Partner (`in.juspay.nammayatripartner`), Rapido Captain (`com.rapido.rider`) and Uber Driver (`com.ubercab.driver`). The driver picks which apps.
+2. **Driving mode** (a foreground service with a permanent notification) reads each offer aloud in Kannada: app, pickup distance, trip distance and fare when the notification includes them, otherwise the notification's own text.
+3. The driver says **"accept"** or **"beda"**. If the ride app's notification has an Accept or Reject button, Saarathi presses it. If not, Saarathi opens the ride app and says so, and the driver taps Accept once stopped. It never presses anything on its own: no answer in 15 seconds means the offer is missed.
+4. The same error handling as the web app: "ok beda" is asked again, two failed answers ask the driver to stop and check the screen.
+
+Nothing is stored or sent anywhere: speech uses the phone's own Google speech services, and offers stay on the phone.
+
+**Get the APK:** every change is built automatically by GitHub Actions. Download `saarathi.apk` from the [android-latest release](https://github.com/Deeksha-coder-web/Saarathi/releases/tag/android-latest), install it on Android 8 or newer, then:
+
+1. Tap **Allow notification access** and switch on Saarathi.
+2. Tap **Allow microphone**.
+3. Choose Kannada or English and the ride apps to listen to.
+4. Tap **Start driving mode**.
+5. Tap **Send a test ride offer** to try the whole flow with a fake offer that has Accept and Reject buttons.
+
+For Kannada speech, install the Kannada voice in Android Settings › Text-to-speech (Google). **Build it yourself:** open `android/` in Android Studio, or run `gradle assembleDebug` inside `android/` with Gradle 8.7+ and JDK 17.
 
 ## Project structure
 
 ```
-app/
-  index.html   page layout
-  style.css    dark, high-contrast, large-text design
-  nlu.js       understanding what was said (commands, numbers, languages)
-  app.js       voice flow, steps, timers, simulated offers, screen
-tests/
-  nlu.test.js  language tests (npm test)
-Dockerfile, nginx.conf, docker-compose.yml
+app/                 web prototype (browser)
+  index.html, style.css
+  nlu.js             understanding what was said (commands, numbers, languages)
+  app.js             voice flow, steps, timers, simulated offers, Sarvam and browser speech
+server/server.js     serves the app; proxies Sarvam speech-to-text and text-to-speech (key stays here)
+android/             Android app: notification listener + driving-mode voice loop (Kotlin)
+tests/               nlu.test.js (language), server.test.js (speech proxy against a fake Sarvam API)
+Dockerfile, docker-compose.yml, .env.example
+.github/workflows/android.yml   builds and tests the Android app, publishes the APK
 ```
 
 ## Tests
@@ -91,10 +129,11 @@ Dockerfile, nginx.conf, docker-compose.yml
 npm test
 ```
 
-Checks accents ("except" → accept), Kannada and Hindi words and script, OTPs spoken as number words, fares, the "ok beda" conflict, and that "offline" is never mistaken for "online".
+Checks accents ("except" → accept), Kannada and Hindi words and script, OTPs spoken as number words, fares, the "ok beda" conflict, that "offline" is never mistaken for "online", and the Sarvam proxy (key never reaches the browser, retries without refused options, works with no key). The Android unit tests run in GitHub Actions.
 
 ## Limits of this prototype
 
-- Offers, calls and messages are simulated; there is no connection to real ride apps yet. In a real launch Saarathi would start as a voice mode inside one app (Namma Yatri, on India's open mobility network) before linking others.
-- Speech recognition quality depends on Chrome's online service and on road noise; this needs testing on real roads.
+- The web prototype simulates offers, calls and messages. The Android app reads real offers, but ride apps decide what their notifications contain: some show the fare and an Accept button, some only say "new ride request". Pressing Accept for the driver works only when the notification has that button.
+- The best long-term route is a voice mode built into one ride app (Namma Yatri, on India's open mobility network) so accepting never depends on notifications.
+- Speech quality on real roads, in traffic noise, still needs field testing.
 - Spoken fares are understood as digits or English number words; Kannada number words are supported for single digits (OTPs).

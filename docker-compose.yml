@@ -3,5 +3,8 @@ services:
     build: .
     image: saarathi:latest
     ports:
-      - "8080:80"
+      - "8080:8080"
+    env_file:
+      - path: .env        # optional: put SARVAM_API_KEY here for natural Kannada voices
+        required: false
     restart: unless-stopped

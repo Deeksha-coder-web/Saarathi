@@ -1,2 +1,9 @@
 node_modules/
 .DS_Store
+.env
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml

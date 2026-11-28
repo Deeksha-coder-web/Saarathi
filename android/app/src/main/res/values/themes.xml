@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Saarathi" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="colorPrimary">#1D7247</item>
+        <item name="colorAccent">#F2B233</item>
+    </style>
+</resources>
