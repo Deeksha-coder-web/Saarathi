@@ -109,7 +109,10 @@ Nothing is stored or sent anywhere: speech uses the phone's own Google speech se
 4. Tap **Start driving mode**.
 5. Tap **Send a test ride offer** to try the whole flow with a fake offer that has Accept and Reject buttons.
 
-For Kannada speech, install the Kannada voice in Android Settings › Text-to-speech (Google). **Build it yourself:** open `android/` in Android Studio, or run `gradle assembleDebug` inside `android/` with Gradle 8.7+ and JDK 17.
+For Kannada speech, install the Kannada voice in Android Settings › Text-to-speech (Google). **Build it yourself:** open `android/` in Android Studio, or run `./gradlew assembleRelease` (or `./gradlew assembleDebug`) inside `android/` with JDK 17.
+
+> **Note on Google Play Protect during sideloading:**
+> Because the APK is sideloaded directly from GitHub Releases rather than downloaded from Google Play, Play Protect may display an "Unrecognized app" prompt upon installation. Tap **More details** › **Install anyway**. Saarathi requests only the permissions necessary for notification reading and voice recognition, and keeps all data on-device.
 
 ## Project structure
 

@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     paths: ["android/**", ".github/workflows/android.yml"]
+  pull_request:
+    paths: ["android/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 permissions:
@@ -27,24 +29,49 @@ jobs:
         with:
           gradle-version: "8.7"
 
+      - name: Make Gradle wrapper executable
+        run: chmod +x gradlew
+
+      - name: Setup Release Keystore
+        run: |
+          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
+            echo "Using release keystore from secrets..."
+            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > release.keystore
+            echo "KEYSTORE_PATH=release.keystore" >> $GITHUB_ENV
+            echo "KEYSTORE_PASSWORD=${{ secrets.KEYSTORE_PASSWORD }}" >> $GITHUB_ENV
+            echo "KEY_ALIAS=${{ secrets.KEY_ALIAS }}" >> $GITHUB_ENV
+            echo "KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}" >> $GITHUB_ENV
+          else
+            echo "No KEYSTORE_BASE64 secret found; generating a release signing keystore..."
+            keytool -genkeypair -v -keystore release.keystore -alias saarathi-release \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "saarathi_release_pass" -keypass "saarathi_release_pass" \
+              -dname "CN=Saarathi, OU=Mobile, O=Saarathi, L=Bengaluru, ST=Karnataka, C=IN"
+            echo "KEYSTORE_PATH=release.keystore" >> $GITHUB_ENV
+            echo "KEYSTORE_PASSWORD=saarathi_release_pass" >> $GITHUB_ENV
+            echo "KEY_ALIAS=saarathi-release" >> $GITHUB_ENV
+            echo "KEY_PASSWORD=saarathi_release_pass" >> $GITHUB_ENV
+          fi
+
       - name: Unit tests
-        run: gradle --no-daemon testDebugUnitTest
+        run: ./gradlew --no-daemon test
 
-      - name: Build APK
-        run: gradle --no-daemon assembleDebug
+      - name: Build Release APK
+        run: ./gradlew --no-daemon assembleRelease
 
-      - name: Upload APK
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: saarathi-android
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/release/app-release.apk
 
       - name: Publish APK to the "android-latest" release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk saarathi.apk
+          cp app/build/outputs/apk/release/app-release.apk saarathi.apk
           gh release view android-latest >/dev/null 2>&1 || \
             gh release create android-latest --prerelease --title "Saarathi Android (latest build)" \
-              --notes "Debug build of the Saarathi Android app, rebuilt on every change. Install on Android 8+."
+              --notes "Release build of the Saarathi Android app, signed and rebuilt on every change. Install on Android 8+."
           gh release upload android-latest saarathi.apk --clobber
